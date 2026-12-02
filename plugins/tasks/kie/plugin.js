@@ -748,6 +748,7 @@ export const meta = {
   keyHint: { en: "Kie AI API key", zh: "Kie AI API 密钥" },
   models: MODEL_NAMES,
   fetchMode: "per_task",
+  hideInPricing: true,
   upstreams: ["vendor", "new_api"],
   // Hidden legacy image tasks still settle their measured image count.
   usageSchema: { requests: REQUESTS, image_count: IMAGE_COUNT },

@@ -20,7 +20,7 @@ disable-model-invocation: true
 python3 .agents/skills/sync-upstream/scripts/sync_upstream.py
 ```
 
-台账仅保护当前 Bobby0403/new-api 已有行为：New API 项目名称、任务锁、分布式轮询、任务插件嵌入与站点文件。不要求旧 dp-router 的视频开关、私有插件、Jenkins、品牌及版权开关。验证使用当前仓库存在的回归测试；缺失或失败的有效检查仍须停止。
+台账仅保护当前 Bobby0403/new-api 已有行为：New API 项目名称、任务锁、分布式轮询、任务插件嵌入、插件定价隐藏（`hideInPricing`，避免 Kie 等中转插件在 `/api/pricing` 暴露渠道名）与站点文件。不要求旧 dp-router 的视频开关、私有插件、Jenkins、品牌及版权开关。验证使用当前仓库存在的回归测试；缺失或失败的有效检查仍须停止。
 
 脚本把规则定死在一处。台账路径见脚本里的 `LEDGER_PREFIXES`。要保住新的长期行为，把路径加进这个元组，并在 `assert_ledger` 里加一条对应检查，同时补测试。
 

@@ -57,7 +57,11 @@ LEDGER_PREFIXES = (
     "main.go",
     "middleware/task_plugin.go",
     "model/option.go",
+    "model/pricing.go",
+    "pluginkit/meta.go",
+    "pluginkit/v1.schema.json",
     "plugins/embed.go",
+    "plugins/tasks/kie/plugin.js",
     "router/task-plugin-protocol-router.go",
     "service/distlock.go",
     "service/distributed_poll.go",
@@ -802,6 +806,9 @@ def assert_ledger(root: Path) -> None:
         ("system task runner exists", "service/system_task.go", r"func StartSystemTaskRunner"),
         ("task polling entry exists", "service/task_polling.go", r"func RunTaskPollingOnce"),
         ("factory embeds task plugins", "plugins/embed.go", r"//go:embed tasks"),
+        ("plugin meta supports hideInPricing", "pluginkit/meta.go", r"HideInPricing\s+bool"),
+        ("pricing omits hideInPricing plugins", "model/pricing.go", r"provider\.Meta\.HideInPricing"),
+        ("kie plugin hides itself in pricing", "plugins/tasks/kie/plugin.js", r"hideInPricing:\s*true"),
     ]
     for label, relative, required in checks:
         path = root / relative

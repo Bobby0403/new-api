@@ -116,6 +116,9 @@ type Meta struct {
 	// Optional lets a request skip an instance of the plugin that fails at a
 	// stage; without it the failure stops the request.
 	Optional bool `json:"optional,omitempty"`
+	// HideInPricing omits this plugin from public /api/pricing plugin variants
+	// while keeping its runtime billing and model-level pricing intact.
+	HideInPricing bool `json:"hideInPricing,omitempty"`
 	// Scope is the range of requests the plugin is made for, which an
 	// administrator confirms once to run an instance there.
 	Scope *TransformScope `json:"scope,omitempty"`
@@ -841,7 +844,7 @@ var metaFields = []string{
 	"requiredCapabilities", "submitResponseTypes", "sortPriority", "website", "apiVersion", "key", "name", "icon",
 	"description", "version", "author", "baseUrl", "channelTypes", "models", "fetchMode", "allowedHosts", "upstreams",
 	"routes", "protocols", "usageSchema", "usageExamples", "usageProfiles", "auth", "relay", "configSchema", "optional",
-	"scope", "samples", "channelConfig", "keyHint",
+	"hideInPricing", "scope", "samples", "channelConfig", "keyHint",
 }
 
 // removedMetaFields are former meta fields, rejected with an error that names
@@ -1004,6 +1007,11 @@ func decodeMeta(value any) (Meta, error) {
 	if value, exists := object["optional"]; exists {
 		if meta.Optional, ok = value.(bool); !ok {
 			return Meta{}, fmt.Errorf("plugin meta optional must be a boolean")
+		}
+	}
+	if value, exists := object["hideInPricing"]; exists {
+		if meta.HideInPricing, ok = value.(bool); !ok {
+			return Meta{}, fmt.Errorf("plugin meta hideInPricing must be a boolean")
 		}
 	}
 	if value, exists := object["scope"]; exists {
