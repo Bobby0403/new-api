@@ -425,6 +425,7 @@ type RecordTaskBillingLogParams struct {
 	Group     string
 	Other     *LogOther
 	NodeName  string // 任务发起节点；为空时回退当前节点
+	RequestId string // 关联原任务的 request_id，便于下游按 request_id 对账扣款与退款
 }
 
 func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
@@ -452,6 +453,7 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 		ChannelId: params.ChannelId,
 		TokenId:   params.TokenId,
 		Group:     params.Group,
+		RequestId: params.RequestId,
 		Other:     other.JSONString(),
 	}
 	err := createLog(log)
