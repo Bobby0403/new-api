@@ -312,7 +312,9 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                       <FormLabel>{t('Home Page Content')}</FormLabel>
                       <FormControl>
                         <Textarea
-                          placeholder={t('Welcome to our New API...')}
+                          placeholder={t('Welcome to {{systemName}}...', {
+                            systemName: DEFAULT_SYSTEM_NAME,
+                          })}
                           rows={6}
                           {...field}
                         />

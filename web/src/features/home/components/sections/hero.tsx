@@ -23,6 +23,8 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
+import { useSystemConfig } from '@/hooks/use-system-config'
+import { DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 
 import { HeroTerminalDemo } from '../hero-terminal-demo'
 
@@ -48,10 +50,14 @@ const MoreIcon = () => (
 export function Hero(props: HeroProps) {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const docsUrl =
-    (status?.docs_link as string | undefined) || 'https://docs.newapi.pro'
+  const { systemName } = useSystemConfig()
+  const displayName = systemName || DEFAULT_SYSTEM_NAME
+  const docsUrl = ((status?.docs_link as string | undefined) || '').trim()
 
   const renderDocsButton = () => {
+    if (!docsUrl) {
+      return null
+    }
     const isExternal = docsUrl.startsWith('http')
     if (isExternal) {
       return (
@@ -180,7 +186,8 @@ export function Hero(props: HeroProps) {
               </span>
               <p className='text-muted-foreground/60 text-xs leading-relaxed'>
                 {t(
-                  'Supports one-click configuration and perfectly adapts to NewAPI multi-protocol configuration.'
+                  'Supports one-click configuration and perfectly adapts to {{systemName}} multi-protocol configuration.',
+                  { systemName: displayName }
                 )}
               </p>
             </div>

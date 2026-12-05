@@ -547,7 +547,7 @@ export function EmailSettingsSection({
                     <FormControl>
                       <Input
                         autoComplete='off'
-                        placeholder={t('New API &lt;noreply@example.com&gt;')}
+                        placeholder={`${DEFAULT_SYSTEM_NAME} <noreply@example.com>`}
                         {...field}
                         onChange={(event) => field.onChange(event.target.value)}
                       />
