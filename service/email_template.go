@@ -211,6 +211,22 @@ func RenderEmailHTML(lang, subject, bodyHTML string) string {
 	return rendered
 }
 
+// FormatEmailCodeBlock renders a prominent, standalone verification code card
+// suitable for email clients.
+func FormatEmailCodeBlock(code string) string {
+	escaped := html.EscapeString(code)
+	return fmt.Sprintf(
+		`<table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:20px 0;">`+
+			`<tr>`+
+			`<td align="center" style="padding:18px 20px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">`+
+			`<span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;text-indent:8px;color:#0f172a;"><strong>%s</strong></span>`+
+			`</td>`+
+			`</tr>`+
+			`</table>`,
+		escaped,
+	)
+}
+
 // FormatNotifyEmailBody turns a notification body into clean HTML paragraphs.
 // Existing trusted HTML markup (such as links in low-quota notices) is kept
 // intact; plain-text multi-line notices are HTML-escaped with line breaks.
@@ -265,16 +281,16 @@ func buildSampleEmailScene(lang, sceneID string) (string, string) {
 		return subject, body
 	case "email_binding_new":
 		subject := i18n.Translate(lang, i18n.MsgEmailBindingSubject, systemName)
-		body := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
+		body := fmt.Sprintf("<p>%s</p>%s<p>%s</p>",
 			i18n.Translate(lang, i18n.MsgEmailBindingNewIntro),
-			i18n.Translate(lang, i18n.MsgEmailBindingCode, map[string]any{"Code": "839204"}),
+			FormatEmailCodeBlock("839204"),
 			i18n.Translate(lang, i18n.MsgEmailBindingNewValidity, map[string]any{"Minutes": 10}))
 		return subject, body
 	case "email_binding_old":
 		subject := i18n.Translate(lang, i18n.MsgEmailBindingSubject, systemName)
-		body := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
+		body := fmt.Sprintf("<p>%s</p>%s<p>%s</p>",
 			i18n.Translate(lang, i18n.MsgEmailBindingOldIntro),
-			i18n.Translate(lang, i18n.MsgEmailBindingCode, map[string]any{"Code": "417592"}),
+			FormatEmailCodeBlock("417592"),
 			i18n.Translate(lang, i18n.MsgEmailBindingOldValidity, map[string]any{"Minutes": 10}))
 		return subject, body
 	case "security_notice":
@@ -325,9 +341,9 @@ func buildSampleEmailScene(lang, sceneID string) (string, string) {
 		return subject, FormatNotifyEmailBody("Scheduled plugin health check completed. Account balance synced.")
 	default:
 		subject := i18n.Translate(lang, i18n.MsgEmailVerificationSubject, systemName)
-		body := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
+		body := fmt.Sprintf("<p>%s</p>%s<p>%s</p>",
 			i18n.Translate(lang, i18n.MsgEmailVerificationGreeting, systemName),
-			i18n.Translate(lang, i18n.MsgEmailVerificationCode, map[string]any{"Code": "529418"}),
+			FormatEmailCodeBlock("529418"),
 			i18n.Translate(lang, i18n.MsgEmailVerificationValidity, map[string]any{"Minutes": common.VerificationValidMinutes}))
 		return subject, body
 	}
