@@ -219,7 +219,7 @@ func FormatEmailCodeBlock(code string) string {
 		`<table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:20px 0;">`+
 			`<tr>`+
 			`<td align="center" style="padding:18px 20px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">`+
-			`<span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;text-indent:8px;color:#0f172a;">%s</span>`+
+			`<span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;text-indent:8px;color:#0f172a;"><strong>%s</strong></span>`+
 			`</td>`+
 			`</tr>`+
 			`</table>`,
