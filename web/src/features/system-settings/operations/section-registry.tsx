@@ -80,6 +80,7 @@ const OPERATIONS_SECTIONS = [
           SMTPInsecureSkipVerify: settings.SMTPInsecureSkipVerify,
           SMTPForceAuthLogin: settings.SMTPForceAuthLogin,
         }}
+        emailTemplateLayouts={settings['email_template.layouts']}
       />
     ),
   },

@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -403,5 +404,77 @@ func TestPasswordResetUsesStoredEmailAndSingleUseToken(t *testing.T) {
 	ctx, _ = gin.CreateTestContext(resp)
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/user/reset", strings.NewReader(`{"email":"victim+tag@example.com","token":"expired-token-value"}`))
 	ResetPassword(ctx)
+	assert.Contains(t, resp.Body.String(), `"success":false`)
+}
+
+func TestEmailTemplateValidationAndPreview(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	prevSystemName, prevLogo, prevServer := common.SystemName, common.Logo, system_setting.ServerAddress
+	common.SystemName, common.Logo, system_setting.ServerAddress = "Enjoyser API", "", "https://api.enjoyser.com"
+	restoreLayouts := system_setting.SetEmailTemplateLayoutsForTest(nil)
+	t.Cleanup(func() {
+		common.SystemName, common.Logo, system_setting.ServerAddress = prevSystemName, prevLogo, prevServer
+		restoreLayouts()
+	})
+
+	// 1. Validation rejects unsupported language, script tags, invalid syntax, and missing {{.Body}}.
+	invalidPayloads := []string{
+		`not-json`,
+		`{"fr":"<div>{{.Body}}</div>"}`,
+		`{"en":"<script>alert(1)</script>{{.Body}}"}`,
+		`{"en":"<div>{{.Unclosed</div>"}`,
+		`{"en":"<div>missing body slot</div>"}`,
+	}
+	for _, payload := range invalidPayloads {
+		assert.Error(t, system_setting.ValidateEmailTemplateLayoutsJSON(payload), "expected error for %s", payload)
+	}
+	require.NoError(t, system_setting.ValidateEmailTemplateLayoutsJSON(`{"zh-CN":"<section>{{.SystemName}} - {{.Title}} - {{.Body}}</section>","en":""}`))
+
+	// 2. Built-in default layout includes SystemName, resolved LogoURL, Title, Body, and localized footer.
+	subject, rendered := service.RenderEmail("zh-CN", "Enjoyser API邮箱验证邮件", "<p>您好，你正在进行Enjoyser API邮箱验证。</p>")
+	assert.Equal(t, "Enjoyser API 邮箱验证邮件", subject)
+	assert.Contains(t, rendered, "Enjoyser API")
+	assert.Contains(t, rendered, "https://api.enjoyser.com/logo.png")
+	assert.Contains(t, rendered, "Enjoyser API 邮箱验证邮件")
+	assert.Contains(t, rendered, "您好，你正在进行 Enjoyser API 邮箱验证。")
+	assert.Contains(t, rendered, "此邮件由系统自动发送")
+
+	// Chinese SystemName does not get extra spaces in CJK text.
+	common.SystemName = "星云接口"
+	zhSubject, zhRendered := service.RenderEmail("zh-CN", "星云接口邮箱验证邮件", "<p>您好，你正在进行星云接口邮箱验证。</p>")
+	assert.Equal(t, "星云接口邮箱验证邮件", zhSubject)
+	assert.Contains(t, zhRendered, "您好，你正在进行星云接口邮箱验证。")
+	common.SystemName = "Enjoyser API"
+
+	// 3. Language-specific custom layout overrides matching language and falls back cleanly.
+	restoreCustom := system_setting.SetEmailTemplateLayoutsForTest(map[string]string{
+		"zh-CN": `<div data-lang="zh-CN">{{.Title}}|{{.Body}}</div>`,
+		"en":    `<div data-lang="en">{{.Title}}|{{.Body}}</div>`,
+	})
+	defer restoreCustom()
+	assert.Contains(t, service.RenderEmailHTML("zhCN", "标题", "<p>内容</p>"), `data-lang="zh-CN"`)
+	assert.Contains(t, service.RenderEmailHTML("en", "Title", "<p>Body</p>"), `data-lang="en"`)
+
+	// 4. Defaults and preview endpoints return valid payloads.
+	resp := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(resp)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/option/email-template/defaults", nil)
+	GetEmailTemplateDefaults(ctx)
+	require.Equal(t, http.StatusOK, resp.Code)
+	assert.Contains(t, resp.Body.String(), `"default_layout_html"`)
+	assert.Contains(t, resp.Body.String(), `"verification"`)
+
+	resp = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(resp)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/option/email-template/preview", strings.NewReader(`{"lang":"en","scene":"password_reset","layout_html":"<main>{{.SystemName}}:{{.Body}}</main>"}`))
+	PreviewEmailTemplate(ctx)
+	require.Equal(t, http.StatusOK, resp.Code)
+	assert.Contains(t, resp.Body.String(), "Enjoyser API:")
+	assert.Contains(t, resp.Body.String(), "sample-token-123456")
+
+	resp = httptest.NewRecorder()
+	ctx, _ = gin.CreateTestContext(resp)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/option/email-template/preview", strings.NewReader(`{"lang":"en","scene":"verification","layout_html":"<div>no body</div>"}`))
+	PreviewEmailTemplate(ctx)
 	assert.Contains(t, resp.Body.String(), `"success":false`)
 }
