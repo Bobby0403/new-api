@@ -136,6 +136,21 @@ export function Wallet(props: WalletProps) {
     }
   }, [props.initialShowHistory])
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('code')?.trim()
+    if (!code) {
+      return
+    }
+    setRedemptionCode(code)
+    params.delete('code')
+    const nextQuery = params.toString()
+    const nextUrl = nextQuery
+      ? `${window.location.pathname}?${nextQuery}${window.location.hash}`
+      : `${window.location.pathname}${window.location.hash}`
+    window.history.replaceState({}, '', nextUrl)
+  }, [])
+
   // Initialize topup amount when topup info is loaded
   const topupAmountInitializedRef = useRef(false)
   useEffect(() => {
