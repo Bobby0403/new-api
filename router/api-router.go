@@ -231,6 +231,8 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.POST("/waffo-pancake/save", controller.SaveWaffoPancake)
 			optionRoute.POST("/waffo-pancake/subscription-product", controller.CreateWaffoPancakeSubscriptionProduct)
 			optionRoute.GET("/waffo-pancake/subscription-product-options", controller.ListWaffoPancakeSubscriptionProductOptions)
+			optionRoute.GET("/email-template/defaults", controller.GetEmailTemplateDefaults)
+			optionRoute.POST("/email-template/preview", controller.PreviewEmailTemplate)
 		}
 
 		// Custom OAuth provider management (root only)

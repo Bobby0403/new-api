@@ -341,4 +341,62 @@ describe('email delivery settings', () => {
       ])
     }
   })
+
+  it('switches to Email Templates tab, renders live preview, and saves custom per-language layout', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        message: '',
+        data: {
+          default_layout_html: '<div>{{.SystemName}} {{.Body}}</div>',
+          languages: ['zh-CN', 'zh-TW', 'en'],
+          scenes: [
+            { id: 'verification', category: 'account' },
+            { id: 'password_reset', category: 'account' },
+          ],
+          variables: [
+            { name: 'SystemName', placeholder: '{{.SystemName}}' },
+            { name: 'Body', placeholder: '{{.Body}}' },
+          ],
+          system_name: 'Enjoyser API',
+          logo_url: '/logo.png',
+        },
+      },
+    })
+    vi.spyOn(api, 'post').mockResolvedValue({
+      data: {
+        success: true,
+        message: '',
+        data: {
+          subject: 'Enjoyser API Verification',
+          html: '<section>Enjoyser API <p>529418</p></section>',
+        },
+      },
+    })
+    const putSpy = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+
+    const user = renderEmail()
+    await user.click(screen.getByRole('tab', { name: 'Email Templates' }))
+
+    const editor = await screen.findByLabelText('HTML layout template')
+    await waitFor(() =>
+      expect(editor).toHaveValue('<div>{{.SystemName}} {{.Body}}</div>')
+    )
+    expect(await screen.findByText('Enjoyser API Verification')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '简体中文' }))
+    await user.clear(editor)
+    await user.click(editor)
+    await user.paste('<section>{{.Body}}</section>')
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(putSpy).toHaveBeenCalledWith('/api/option/', {
+        key: 'email_template.layouts',
+        value: JSON.stringify({ 'zh-CN': '<section>{{.Body}}</section>' }),
+      })
+    )
+  })
 })

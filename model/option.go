@@ -285,6 +285,9 @@ func validateOptionValue(key string, value string) error {
 	if key == "MaxTokenAutoGroups" {
 		return setting.ValidateMaxTokenAutoGroups(value)
 	}
+	if key == system_setting.EmailTemplateLayoutsOptionKey {
+		return system_setting.ValidateEmailTemplateLayoutsJSON(value)
+	}
 	return nil
 }
 
