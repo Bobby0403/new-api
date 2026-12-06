@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"html"
 	"math/big"
 	"slices"
 	"strings"
@@ -181,18 +180,18 @@ func generateEmailBindingCodes(requireOld bool) (emailBindingCodes, error) {
 func sendEmailBindingCodes(lang string, state model.EmailBindingState, codes emailBindingCodes) error {
 	subject := i18n.Translate(lang, i18n.MsgEmailBindingSubject, map[string]any{"SystemName": common.SystemName})
 	minutes := map[string]any{"Minutes": int(model.EmailBindingTTL / time.Minute)}
-	bodyHTML := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
+	bodyHTML := fmt.Sprintf("<p>%s</p>%s<p>%s</p>",
 		i18n.Translate(lang, i18n.MsgEmailBindingNewIntro),
-		i18n.Translate(lang, i18n.MsgEmailBindingCode, map[string]any{"Code": html.EscapeString(codes.New)}),
+		FormatEmailCodeBlock(codes.New),
 		i18n.Translate(lang, i18n.MsgEmailBindingNewValidity, minutes))
 	formattedSubject, content := RenderEmail(lang, subject, bodyHTML)
 	if err := common.SendEmail(formattedSubject, state.Email, content); err != nil {
 		return err
 	}
 	if codes.Old != "" {
-		oldBodyHTML := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
+		oldBodyHTML := fmt.Sprintf("<p>%s</p>%s<p>%s</p>",
 			i18n.Translate(lang, i18n.MsgEmailBindingOldIntro),
-			i18n.Translate(lang, i18n.MsgEmailBindingCode, map[string]any{"Code": html.EscapeString(codes.Old)}),
+			FormatEmailCodeBlock(codes.Old),
 			i18n.Translate(lang, i18n.MsgEmailBindingOldValidity, minutes))
 		formattedOldSubject, oldContent := RenderEmail(lang, subject, oldBodyHTML)
 		return common.SendEmail(formattedOldSubject, state.CurrentEmail, oldContent)

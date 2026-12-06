@@ -27,6 +27,10 @@ var (
 		"wanx2.1-t2i-plus",
 		"wanx2.0-t2i-turbo",
 		"prefix:imagen-",
+		"-flash-image",
+		"-pro-image",
+		"-flash-lite-image",
+		"nano-banana",
 		"flux-",
 		"flux.1-",
 	}

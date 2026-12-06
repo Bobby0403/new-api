@@ -234,11 +234,9 @@ func SendEmailVerification(c *gin.Context) {
 	// request language.
 	systemName := map[string]any{"SystemName": common.SystemName}
 	subject := i18n.T(c, i18n.MsgEmailVerificationSubject, systemName)
-	bodyHTML := fmt.Sprintf("<p>%s</p>"+
-		"<p>%s</p>"+
-		"<p>%s</p>",
+	bodyHTML := fmt.Sprintf("<p>%s</p>%s<p>%s</p>",
 		i18n.T(c, i18n.MsgEmailVerificationGreeting, systemName),
-		i18n.T(c, i18n.MsgEmailVerificationCode, map[string]any{"Code": code}),
+		service.FormatEmailCodeBlock(code),
 		i18n.T(c, i18n.MsgEmailVerificationValidity, map[string]any{"Minutes": common.VerificationValidMinutes}))
 	subject, content := service.RenderEmail(i18n.StatedLang(c), subject, bodyHTML)
 	err = common.SendEmail(subject, email, content)
