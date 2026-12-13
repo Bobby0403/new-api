@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
@@ -20,14 +21,15 @@ func logFilterFromQuery(c *gin.Context, admin bool) model.LogFilter {
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	filter := model.LogFilter{
-		Type:              logType,
-		StartTimestamp:    startTimestamp,
-		EndTimestamp:      endTimestamp,
-		ModelName:         c.Query("model_name"),
-		TokenName:         c.Query("token_name"),
-		Group:             c.Query("group"),
-		RequestId:         c.Query("request_id"),
-		UpstreamRequestId: c.Query("upstream_request_id"),
+		Type:               logType,
+		StartTimestamp:     startTimestamp,
+		EndTimestamp:       endTimestamp,
+		ModelName:          c.Query("model_name"),
+		TokenName:          c.Query("token_name"),
+		Group:              c.Query("group"),
+		RequestId:          c.Query("request_id"),
+		UpstreamRequestId:  c.Query("upstream_request_id"),
+		ClientInvocationId: strings.TrimSpace(c.Query("invocation_id")),
 	}
 	if admin {
 		filter.Username = c.Query("username")
@@ -75,6 +77,13 @@ func GetAllLogs(c *gin.Context) {
 func GetUserLogs(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	filter := logFilterFromQuery(c, false)
+	if filter.ClientInvocationId != "" && filter.StartTimestamp == 0 {
+		end := common.GetTimestamp()
+		if filter.EndTimestamp != 0 && filter.EndTimestamp < end {
+			end = filter.EndTimestamp
+		}
+		filter.StartTimestamp = end - model.DefaultInvocationLogWindowSeconds
+	}
 	if c.GetInt("role") < common.RoleAdminUser {
 		startTimestamp, err := limitLogTimeRange(filter.StartTimestamp, filter.EndTimestamp)
 		if err != nil {

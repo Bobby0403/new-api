@@ -448,6 +448,63 @@ func TestLogTaskConsumptionMarksInlineResultsAndDiscardedArtifacts(t *testing.T)
 	}
 }
 
+func TestLogTaskConsumptionRecordsClientInvocationIDHeader(t *testing.T) {
+	t.Run("valid header stored in logs.other", func(t *testing.T) {
+		truncate(t)
+		const userID, channelID = 44, 44
+		seedUser(t, userID, 10_000)
+		seedChannel(t, channelID)
+		task := makeTask(userID, channelID, 83500, 0, BillingSourceWallet, 0)
+		info := &relaycommon.RelayInfo{
+			UserId: userID, OriginModelName: "gpt-image-2.5-flare", UsingGroup: "default",
+			ChannelMeta:   &relaycommon.ChannelMeta{ChannelId: channelID},
+			TaskRelayInfo: &relaycommon.TaskRelayInfo{Action: "text_to_image"},
+			PriceData:     types.PriceData{ModelPrice: 0.167, Quota: 83500, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}},
+		}
+		gin.SetMode(gin.TestMode)
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+		ctx.Request.Header.Set(model.ClientInvocationIdHeader, "inv_f666a351-4755-445a-a5dd-117d224388b4")
+		ctx.Set("token_name", "test_token")
+		ctx.Set(common.RequestIdKey, "req-kie-4k-1")
+
+		LogTaskConsumption(ctx, info, task)
+		log := getLastLog(t)
+		require.NotNil(t, log)
+		assert.Equal(t, "req-kie-4k-1", log.RequestId)
+		var other map[string]any
+		require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
+		assert.Equal(t, "inv_f666a351-4755-445a-a5dd-117d224388b4", other[model.ClientInvocationIdOtherKey])
+		assert.Equal(t, task.TaskID, other["task_id"])
+	})
+
+	t.Run("invalid header ignored", func(t *testing.T) {
+		truncate(t)
+		const userID, channelID = 45, 45
+		seedUser(t, userID, 10_000)
+		seedChannel(t, channelID)
+		task := makeTask(userID, channelID, 100, 0, BillingSourceWallet, 0)
+		info := &relaycommon.RelayInfo{
+			UserId: userID, OriginModelName: "gpt-image-2.5-flare", UsingGroup: "default",
+			ChannelMeta:   &relaycommon.ChannelMeta{ChannelId: channelID},
+			TaskRelayInfo: &relaycommon.TaskRelayInfo{Action: "text_to_image"},
+			PriceData:     types.PriceData{ModelPrice: 0.01, Quota: 100, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}},
+		}
+		gin.SetMode(gin.TestMode)
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+		ctx.Request.Header.Set(model.ClientInvocationIdHeader, "bad\"invocation;id")
+		ctx.Set("token_name", "test_token")
+
+		LogTaskConsumption(ctx, info, task)
+		log := getLastLog(t)
+		require.NotNil(t, log)
+		var other map[string]any
+		require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
+		assert.NotContains(t, other, model.ClientInvocationIdOtherKey)
+	})
+}
+
 func TestTaskBillingOtherSeparatesPluginAndRootDiagnostics(t *testing.T) {
 	task := makeTask(1, 1, 100, 0, BillingSourceWallet, 0)
 	task.TaskID = "task_public"

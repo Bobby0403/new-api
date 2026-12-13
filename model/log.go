@@ -2,6 +2,8 @@ package model
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -74,9 +76,40 @@ type Log struct {
 	TokenId           int    `json:"token_id" gorm:"default:0;index"`
 	Group             string `json:"group" gorm:"index"`
 	Ip                string `json:"ip" gorm:"index;default:''"`
-	RequestId         string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
-	UpstreamRequestId string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
-	Other             string `json:"other"`
+	RequestId         string          `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
+	UpstreamRequestId string          `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
+	Other             string          `json:"other"`
+	Task              *LogTaskSummary `json:"task,omitempty" gorm:"-"`
+}
+
+const (
+	ClientInvocationIdHeader          = "X-Enjoyser-Invocation-Id"
+	ClientInvocationIdOtherKey        = "client_invocation_id"
+	DefaultInvocationLogWindowSeconds = 30 * 60
+)
+
+type LogTaskSummary struct {
+	TaskId     string `json:"task_id"`
+	Status     string `json:"status"`
+	Terminal   bool   `json:"terminal"`
+	Quota      int    `json:"quota"`
+	ResultUrl  string `json:"result_url,omitempty"`
+	FailReason string `json:"fail_reason,omitempty"`
+}
+
+func ValidClientInvocationId(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) == 0 || len(raw) > 64 {
+		return ""
+	}
+	for i := 0; i < len(raw); i++ {
+		ch := raw[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' {
+			continue
+		}
+		return ""
+	}
+	return raw
 }
 
 // don't use iota, avoid change log type value
@@ -338,6 +371,14 @@ type RecordConsumeLogParams struct {
 }
 
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
+	if c != nil && c.Request != nil {
+		if invocationId := ValidClientInvocationId(c.GetHeader(ClientInvocationIdHeader)); invocationId != "" {
+			if params.Other == nil {
+				params.Other = NewLogOther()
+			}
+			params.Other.SetPublic(ClientInvocationIdOtherKey, invocationId)
+		}
+	}
 	// Request plugin report hooks read what the request settled, whether or
 	// not consume logs are kept.
 	common.SetContextKey(c, constant.ContextKeyConsumeLog, &params)
@@ -482,16 +523,17 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 // LogFilter is the usage-log search shared by the log list and the log export.
 // Username and Channel are administrator filters.
 type LogFilter struct {
-	Type              int
-	StartTimestamp    int64
-	EndTimestamp      int64
-	ModelName         string
-	Username          string
-	TokenName         string
-	Channel           int
-	Group             string
-	RequestId         string
-	UpstreamRequestId string
+	Type               int
+	StartTimestamp     int64
+	EndTimestamp       int64
+	ModelName          string
+	Username           string
+	TokenName          string
+	Channel            int
+	Group              string
+	RequestId          string
+	UpstreamRequestId  string
+	ClientInvocationId string
 }
 
 func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
@@ -530,6 +572,9 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 }
 
 func GetAllLogs(filter LogFilter, startIdx int, num int) (logs []*Log, total int64, err error) {
+	if filter.ClientInvocationId != "" {
+		return getLogsByClientInvocationId(0, filter, startIdx, num)
+	}
 	tx, err := filter.apply(LOG_DB)
 	if err != nil {
 		return nil, 0, err
@@ -595,7 +640,168 @@ func GetAllLogs(filter LogFilter, startIdx int, num int) (logs []*Log, total int
 
 const logSearchCountLimit = 10000
 
+func parseLogOtherStringField(other string, key string) string {
+	if other == "" || key == "" {
+		return ""
+	}
+	var values map[string]json.RawMessage
+	if err := common.UnmarshalJsonStr(other, &values); err != nil {
+		return ""
+	}
+	raw, exists := values[key]
+	if !exists {
+		return ""
+	}
+	var str string
+	if err := common.Unmarshal(raw, &str); err != nil {
+		return ""
+	}
+	return str
+}
+
+func enrichLogTaskSummaries(userId int, logs []*Log) {
+	if len(logs) == 0 || DB == nil {
+		return
+	}
+	taskIdSet := types.NewSet[string]()
+	logTaskIds := make([]string, len(logs))
+	for i, log := range logs {
+		if log == nil {
+			continue
+		}
+		taskId := strings.TrimSpace(parseLogOtherStringField(log.Other, "task_id"))
+		if taskId != "" {
+			logTaskIds[i] = taskId
+			taskIdSet.Add(taskId)
+		}
+	}
+	if taskIdSet.Len() == 0 {
+		return
+	}
+	tx := DB.Model(&Task{}).Where("task_id IN ?", taskIdSet.Items())
+	if userId > 0 {
+		tx = tx.Where("user_id = ?", userId)
+	}
+	var tasks []*Task
+	if err := tx.Find(&tasks).Error; err != nil {
+		common.SysError(common.LogText("failed to enrich log task summaries: %s", err.Error()))
+		return
+	}
+	byTaskId := make(map[string]*LogTaskSummary, len(tasks))
+	for _, task := range tasks {
+		if task == nil || task.TaskID == "" {
+			continue
+		}
+		summary := &LogTaskSummary{
+			TaskId:   task.TaskID,
+			Status:   string(task.Status),
+			Terminal: task.Status == TaskStatusSuccess || task.Status == TaskStatusFailure,
+			Quota:    task.Quota,
+		}
+		if task.Status == TaskStatusSuccess && task.ResultRetrievable() {
+			summary.ResultUrl = strings.TrimSpace(task.PrivateData.ResultURL)
+		} else if task.Status == TaskStatusFailure {
+			summary.FailReason = strings.TrimSpace(task.FailReason)
+		}
+		byTaskId[task.TaskID] = summary
+	}
+	for i, taskId := range logTaskIds {
+		if taskId == "" {
+			continue
+		}
+		if summary, ok := byTaskId[taskId]; ok {
+			copySummary := *summary
+			logs[i].Task = &copySummary
+		}
+	}
+}
+
+func getLogsByClientInvocationId(userId int, filter LogFilter, startIdx int, num int) ([]*Log, int64, error) {
+	invId := ValidClientInvocationId(filter.ClientInvocationId)
+	if invId == "" {
+		return nil, 0, common.NewMessage("Invalid invocation_id")
+	}
+	if num <= 0 {
+		num = 100
+	}
+	seedFilter := filter
+	seedFilter.Type = LogTypeUnknown
+	if seedFilter.StartTimestamp == 0 {
+		end := common.GetTimestamp()
+		if seedFilter.EndTimestamp != 0 && seedFilter.EndTimestamp < end {
+			end = seedFilter.EndTimestamp
+		}
+		seedFilter.StartTimestamp = end - DefaultInvocationLogWindowSeconds
+	}
+
+	base := LOG_DB
+	if userId > 0 {
+		base = base.Where("logs.user_id = ?", userId)
+	}
+	seedTx, err := seedFilter.apply(base)
+	if err != nil {
+		return nil, 0, err
+	}
+	condition, pattern, err := buildLogLikeCondition("logs.other", "%"+fmt.Sprintf("%q:%q", ClientInvocationIdOtherKey, invId)+"%")
+	if err != nil {
+		return nil, 0, err
+	}
+	order := "logs.id desc"
+	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		order = clickHouseLogOrder("logs.")
+	}
+	var candidates []*Log
+	if err := seedTx.Where(condition, pattern).Order(order).Limit(100).Find(&candidates).Error; err != nil {
+		common.SysError(common.LogText("failed to lookup logs by invocation_id: %s", err.Error()))
+		return nil, 0, common.NewMessage("Failed to query logs")
+	}
+
+	requestIdSet := types.NewSet[string]()
+	for _, candidate := range candidates {
+		if candidate == nil {
+			continue
+		}
+		if parseLogOtherStringField(candidate.Other, ClientInvocationIdOtherKey) != invId {
+			continue
+		}
+		if candidate.RequestId != "" {
+			requestIdSet.Add(candidate.RequestId)
+		}
+	}
+	if requestIdSet.Len() == 0 {
+		return []*Log{}, 0, nil
+	}
+
+	tx := LOG_DB.Where("logs.request_id IN ?", requestIdSet.Items())
+	if userId > 0 {
+		tx = tx.Where("logs.user_id = ?", userId)
+	}
+	if filter.Type != LogTypeUnknown {
+		tx = tx.Where("logs.type = ?", filter.Type)
+	}
+	var total int64
+	if err := tx.Model(&Log{}).Limit(logSearchCountLimit).Count(&total).Error; err != nil {
+		common.SysError(common.LogText("failed to count logs by invocation_id: %s", err.Error()))
+		return nil, 0, common.NewMessage("Failed to query logs")
+	}
+	var logs []*Log
+	if err := tx.Order(order).Limit(num).Offset(startIdx).Find(&logs).Error; err != nil {
+		common.SysError(common.LogText("failed to fetch logs by invocation_id: %s", err.Error()))
+		return nil, 0, common.NewMessage("Failed to query logs")
+	}
+	enrichLogTaskSummaries(userId, logs)
+	return logs, total, nil
+}
+
 func GetUserLogs(userId int, filter LogFilter, startIdx int, num int) (logs []*Log, total int64, err error) {
+	if filter.ClientInvocationId != "" {
+		logs, total, err = getLogsByClientInvocationId(userId, filter, startIdx, num)
+		if err != nil {
+			return nil, 0, err
+		}
+		formatUserLogs(logs, startIdx)
+		return logs, total, nil
+	}
 	tx, err := filter.apply(LOG_DB.Where("logs.user_id = ?", userId))
 	if err != nil {
 		return nil, 0, err
