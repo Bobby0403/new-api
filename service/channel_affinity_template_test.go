@@ -358,6 +358,89 @@ func TestChannelAffinityHitCodexTemplatePassHeadersEffective(t *testing.T) {
 	require.False(t, exists)
 }
 
+func TestDefaultEnjoyserChatSessionAffinityRule(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	setting := operation_setting.GetChannelAffinitySetting()
+	require.NotNil(t, setting)
+
+	var enjoyserRule *operation_setting.ChannelAffinityRule
+	var codexRule *operation_setting.ChannelAffinityRule
+	for i := range setting.Rules {
+		rule := &setting.Rules[i]
+		switch strings.TrimSpace(rule.Name) {
+		case "enjoyser chat session":
+			enjoyserRule = rule
+		case "codex cli trace":
+			codexRule = rule
+		}
+	}
+	require.NotNil(t, enjoyserRule)
+	require.NotNil(t, codexRule)
+	require.Equal(t, "prefer", enjoyserRule.SessionMode)
+	require.True(t, enjoyserRule.IncludeUsingGroup)
+	require.True(t, enjoyserRule.IncludeModelName)
+	require.True(t, enjoyserRule.IncludeRuleName)
+
+	sessionID := fmt.Sprintf("enjoyser-sess-%d", time.Now().UnixNano())
+	chatKey := buildChannelAffinityCacheKeySuffix(*enjoyserRule, "gpt-6-luna", "default", sessionID)
+	imageKey := buildChannelAffinityCacheKeySuffix(*enjoyserRule, "gemini-image", "default", sessionID)
+	require.NotEqual(t, chatKey, imageKey)
+
+	codexKeyValue := fmt.Sprintf("codex-key-%d", time.Now().UnixNano())
+	codexKey := buildChannelAffinityCacheKeySuffix(*codexRule, "gpt-5", "default", codexKeyValue)
+
+	cache := getChannelAffinityCache()
+	require.NoError(t, cache.SetWithTTL(chatKey, 301, time.Minute))
+	require.NoError(t, cache.SetWithTTL(imageKey, 302, time.Minute))
+	require.NoError(t, cache.SetWithTTL(codexKey, 401, time.Minute))
+	t.Cleanup(func() {
+		_, _ = cache.DeleteMany([]string{chatKey, imageKey, codexKey})
+	})
+
+	// 1. /v1/chat/completions with x-enjoyser-session-id matches enjoyser chat session in prefer mode
+	ctxChat, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctxChat.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	ctxChat.Request.Header.Set("x-enjoyser-session-id", sessionID)
+	channelID, found := GetPreferredChannelByAffinity(ctxChat, "gpt-6-luna", "default")
+	require.True(t, found)
+	require.Equal(t, 301, channelID)
+	metaChat, ok := getChannelAffinityMeta(ctxChat)
+	require.True(t, ok)
+	require.Equal(t, "enjoyser chat session", metaChat.RuleName)
+	require.Equal(t, "prefer", RequestPolicy(ctxChat).SessionMode)
+	require.False(t, ShouldSkipRetryAfterChannelAffinityFailure(ctxChat))
+
+	// Same session with a different model on /v1/chat/completions resolves to its own channel
+	ctxImage, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctxImage.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	ctxImage.Request.Header.Set("x-enjoyser-session-id", sessionID)
+	channelID, found = GetPreferredChannelByAffinity(ctxImage, "gemini-image", "default")
+	require.True(t, found)
+	require.Equal(t, 302, channelID)
+
+	// 2. /v1/chat/completions without x-enjoyser-session-id does not match
+	ctxNoHeader, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctxNoHeader.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	channelID, found = GetPreferredChannelByAffinity(ctxNoHeader, "gpt-6-luna", "default")
+	require.False(t, found)
+	require.Equal(t, 0, channelID)
+	_, ok = getChannelAffinityMeta(ctxNoHeader)
+	require.False(t, ok)
+
+	// 3. /v1/responses still matches codex cli trace
+	ctxCodex, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctxCodex.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"prompt_cache_key":"%s"}`, codexKeyValue)))
+	ctxCodex.Request.Header.Set("Content-Type", "application/json")
+	ctxCodex.Request.Header.Set("x-enjoyser-session-id", sessionID)
+	channelID, found = GetPreferredChannelByAffinity(ctxCodex, "gpt-5", "default")
+	require.True(t, found)
+	require.Equal(t, 401, channelID)
+	metaCodex, ok := getChannelAffinityMeta(ctxCodex)
+	require.True(t, ok)
+	require.Equal(t, "codex cli trace", metaCodex.RuleName)
+}
+
 func TestMidjourneyPolicyAcceptance(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

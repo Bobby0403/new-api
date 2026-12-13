@@ -151,6 +151,22 @@ var channelAffinitySetting = ChannelAffinitySetting{
 			IncludeRuleName:       true,
 			UserAgentInclude:      nil,
 		},
+		{
+			Name:       "enjoyser chat session",
+			ModelRegex: []string{"^.+$"},
+			PathRegex:  []string{"^/v1/chat/completions$"},
+			KeySources: []ChannelAffinityKeySource{
+				{Type: "request_header", Key: "x-enjoyser-session-id"},
+			},
+			ValueRegex:         "",
+			TTLSeconds:         0,
+			SkipRetryOnFailure: false,
+			SessionMode:        "prefer",
+			IncludeUsingGroup:  true,
+			IncludeModelName:   true,
+			IncludeRuleName:    true,
+			UserAgentInclude:   nil,
+		},
 	},
 }
 
