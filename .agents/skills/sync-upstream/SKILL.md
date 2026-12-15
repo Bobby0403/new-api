@@ -20,7 +20,7 @@ disable-model-invocation: true
 python3 .agents/skills/sync-upstream/scripts/sync_upstream.py
 ```
 
-台账仅保护当前 Bobby0403/new-api 已有行为：New API 项目名称、任务锁、分布式轮询、任务插件嵌入、插件定价隐藏（`hideInPricing`，避免 Kie 等中转插件在 `/api/pricing` 暴露渠道名）与站点文件。不要求旧 dp-router 的视频开关、私有插件、Jenkins、品牌及版权开关。验证使用当前仓库存在的回归测试；缺失或失败的有效检查仍须停止。
+台账仅保护当前 Bobby0403/new-api 已有行为：Enjoyser API 项目名称、任务锁、分布式轮询、任务插件嵌入、插件定价隐藏（`hideInPricing`，避免 Kie 等中转插件在 `/api/pricing` 暴露渠道名）与站点文件。不要求旧 dp-router 的视频开关、私有插件、Jenkins、品牌及版权开关。验证使用当前仓库存在的回归测试；缺失或失败的有效检查仍须停止。
 
 脚本把规则定死在一处。台账路径见脚本里的 `LEDGER_PREFIXES`。要保住新的长期行为，把路径加进这个元组，并在 `assert_ledger` 里加一条对应检查，同时补测试。
 
@@ -45,7 +45,7 @@ python3 .agents/skills/sync-upstream/scripts/sync_upstream.py --ledger-only
 - 其他文本文件里双方都改过的等长行留下上游那一侧。只有一侧改过的行仍然保留。两边不等长的替换如果在基线上范围重叠，整段只输出一次，留下上游那一侧。范围只相邻、不重叠的替换两边都留。同一位置双方各自插入的内容都保留，先上游，后我们；一侧的插入是另一侧的完整前缀时只留较长的那一段，否则两段都完整保留。双方无换行的文末插入、复用或移动了被对方修改的唯一基线行，都停在退出码 3。插在删除范围边界的行保留；严格插在整段删除内部的行停在退出码 3，不生成孤儿行。
 - `web/src/i18n/locales/*.json` 按 key 做三方合并：只有一侧改过的 key 跟随那一侧，双方都改过的 key 用我们的文案。
 - `go.sum` 和 `web/bun.lock` 不手改。清单处理完后由 `go mod tidy` 或 `bun install` 重写。tidy 可以删掉合并后没有引用的 require，删掉的模块写入报告。`pins.txt` 里已经进入合并清单的模块，tidy 之后必须还在，版本也必须仍是钉住的版本，否则停。
-- `go.mod` 只要两边原文不同，就在处理其他冲突之前按两边父提交重做，不沿用 Git 自动合并的结果。单行 `require` 和 `require` 块都认，比较「require 以外」时两种写法同等抹掉。`module`、`go`、`toolchain` 等 require 以外的行不一致时停。`require` 先取并集，版本用上游，除非 `scripts/pins.txt` 钉住。注释行不会当成模块。人工解决 require 以外差异后恢复，脚本接受已暂存结果并写入报告。
+- `go.mod` 只要两边原文不同，就在处理其他冲突之前按两边父提交重做，不沿用 Git 自动合并的结果。单行 `require` 和 `require` 块都认，比较「require 以外」时两种写法同等抹掉。上游的基础 `go` 版本升级（含配套的 `// +heroku goVersion` 注释）直接跟随上游；`module`、`toolchain`、`replace` 或 `go` 版本降级等其他 require 以外的行不一致时停。`require` 先取并集，版本用上游，除非 `scripts/pins.txt` 钉住。注释行不会当成模块。人工解决 require 以外差异后恢复，脚本接受已暂存结果并写入报告。
 - 除语言包以外的 JSON、YAML、TOML 出现冲突就停。
 - 上游删了台账文件就保留，包括没有形成冲突、直接删掉的情况。删除台账路径同时新增文件时视为可能改名，第一次停在退出码 3 并写入报告；人工确认后恢复会接受改名，不再循环停止。上游删了别的文件就接受删除。我们删了、上游又改了的非台账文件取上游。非普通文件冲突不做文本写入。
 - 新开的合并先清空报告。处理中途失败时，已经记下的丢弃内容留在报告里。恢复时接着写，不用「no conflict hunks」覆盖已有记录。一次没有冲突的新合并才写「no conflict hunks」。

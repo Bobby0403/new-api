@@ -15,8 +15,10 @@ One policy, implemented here rather than in prose:
 - Locale JSON is a three-way key merge. A key only one side changed follows that side.
 - go.sum and web/bun.lock are regenerated, never hunk-merged.
 - go.mod require lines, including a single-line require, are a union taken from both
-  parents. Versions follow upstream unless pins.txt says otherwise. Differing module
-  or go lines stop the merge.
+  parents. Versions follow upstream unless pins.txt says otherwise. Upstream Go version
+  upgrades (including the paired +heroku goVersion comment) follow upstream; other
+  differences outside require blocks (such as module, toolchain, replace, or Go
+  downgrades) stop the merge.
 - A conflict this module cannot classify stops the merge. Nothing is committed.
 """
 
@@ -76,6 +78,8 @@ LEDGER_PREFIXES = (
 REQUIRE_BLOCK_RE = re.compile(r"(?ms)^require \((.*?)^\)")
 REQUIRE_LINE_RE = re.compile(r"^\s*([A-Za-z0-9_][A-Za-z0-9_./-]*)\s+(\S+)", re.M)
 SINGLE_REQUIRE_RE = re.compile(r"(?m)^require[ \t]+([A-Za-z0-9_./-]+)[ \t]+(\S+)[ \t]*(?://.*)?$")
+GO_LINE_RE = re.compile(r"(?m)^go[ \t]+(\d+(?:\.\d+){1,2})[ \t]*(?://.*)?$")
+HEROKU_GO_LINE_RE = re.compile(r"(?m)^//[ \t]*\+heroku[ \t]+goVersion[ \t]+go(\d+(?:\.\d+){1,2})[ \t]*$")
 
 
 class Stop(Exception):
@@ -614,11 +618,41 @@ def _require_map(text: str) -> dict[str, str]:
     return found
 
 
-def _outside_requires(text: str) -> str:
+def _go_version_tuple(raw: str) -> tuple[int, int, int]:
+    parts = [int(part) for part in raw.split(".")]
+    while len(parts) < 3:
+        parts.append(0)
+    return (parts[0], parts[1], parts[2])
+
+
+def _outside_requires(text: str, *, normalize_go_version: bool = False) -> str:
     """Blank every require form the same way so single-line and block forms compare equal."""
     without_blocks = REQUIRE_BLOCK_RE.sub("\n", text)
     without_requires = SINGLE_REQUIRE_RE.sub("", without_blocks)
-    return re.sub(r"\n{3,}", "\n\n", without_requires)
+    if normalize_go_version:
+        without_requires = GO_LINE_RE.sub("go <version>", without_requires)
+        without_requires = HEROKU_GO_LINE_RE.sub("// +heroku goVersion go<version>", without_requires)
+    return re.sub(r"\n{3,}", "\n\n", without_requires).strip()
+
+
+def _is_go_version_upgrade(ours: str, theirs: str) -> bool:
+    """Return True when the only non-require difference is an upstream Go version upgrade."""
+    if _outside_requires(ours, normalize_go_version=True) != _outside_requires(theirs, normalize_go_version=True):
+        return False
+    our_go = GO_LINE_RE.findall(ours)
+    their_go = GO_LINE_RE.findall(theirs)
+    if len(our_go) != 1 or len(their_go) != 1:
+        return False
+    if _go_version_tuple(their_go[0]) <= _go_version_tuple(our_go[0]):
+        return False
+    our_heroku = HEROKU_GO_LINE_RE.findall(ours)
+    their_heroku = HEROKU_GO_LINE_RE.findall(theirs)
+    if our_heroku or their_heroku:
+        if len(our_heroku) != 1 or len(their_heroku) != 1:
+            return False
+        if _go_version_tuple(their_heroku[0]) <= _go_version_tuple(our_heroku[0]):
+            return False
+    return True
 
 
 def pin_drift(before: dict[str, str], after: dict[str, str], pins: dict[str, str]) -> list[str]:
@@ -649,7 +683,7 @@ def require_named_passes(output: str, names: list[str]) -> None:
 
 
 def merge_go_mod(ours: str, theirs: str, pins: dict[str, str]) -> str:
-    if _outside_requires(ours) != _outside_requires(theirs):
+    if _outside_requires(ours) != _outside_requires(theirs) and not _is_go_version_upgrade(ours, theirs):
         raise Stop(3, "go.mod differs outside require blocks; not merging it")
     our_reqs = _require_map(ours)
     their_reqs = _require_map(theirs)
@@ -797,7 +831,7 @@ def load_report(root: Path, resume: bool) -> list[str]:
 def assert_ledger(root: Path) -> None:
     # These invariants belong to Bobby0403/new-api, not the old dp-router fork.
     checks = [
-        ("project name", "common/constants.go", r'SystemName = "New API"'),
+        ("project name", "common/constants.go", r'SystemName = "Enjoyser API"'),
         ("job lock prefix", "service/distlock.go", r"dp:lock:job:"),
         ("poll lock prefix", "service/distlock.go", r"dp:lock:poll:"),
         ("channel balance uses the lock", "controller/channel-billing.go", r"RunExclusiveJob"),

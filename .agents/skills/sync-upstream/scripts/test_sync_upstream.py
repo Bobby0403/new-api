@@ -300,9 +300,48 @@ class PolicyTests(unittest.TestCase):
             path.write_text("kept\n", encoding="utf-8")
             self.assertEqual(sync.load_report(root, resume=True), ["kept"])
 
-    def test_go_mod_stops_when_the_go_line_differs(self) -> None:
+    def test_go_mod_stops_when_the_go_line_downgrades(self) -> None:
         ours = "module example.com/app\n\ngo 1.26\n\nrequire (\n\texample.com/a v1.0.0\n)\n"
         theirs = "module example.com/app\n\ngo 1.25\n\nrequire (\n\texample.com/a v1.0.0\n)\n"
+        with self.assertRaises(sync.Stop) as caught:
+            sync.merge_go_mod(ours, theirs, {})
+        self.assertEqual(caught.exception.code, 3)
+
+    def test_go_mod_follows_upstream_go_version_upgrade(self) -> None:
+        ours = (
+            "module example.com/app\n\n"
+            "// +heroku goVersion go1.26.10\n"
+            "go 1.26.10\n\n"
+            "replace example.com/local => ./local\n\n"
+            "require (\n\texample.com/ours v1.0.0\n\texample.com/both v1.0.0\n)\n"
+        )
+        theirs = (
+            "module example.com/app\n\n"
+            "// +heroku goVersion go1.26.12\n"
+            "go 1.26.12\n\n"
+            "require (\n\texample.com/both v2.0.0\n\texample.com/up v1.0.0\n)\n\n"
+            "replace example.com/local => ./local\n"
+        )
+        merged = sync.merge_go_mod(ours, theirs, {})
+        self.assertIn("// +heroku goVersion go1.26.12", merged)
+        self.assertIn("go 1.26.12", merged)
+        self.assertNotIn("go 1.26.10", merged)
+        self.assertIn("replace example.com/local => ./local", merged)
+        self.assertIn("example.com/ours v1.0.0", merged)
+        self.assertIn("example.com/both v2.0.0", merged)
+        self.assertIn("example.com/up v1.0.0", merged)
+
+    def test_go_mod_follows_upstream_go_minor_upgrade(self) -> None:
+        ours = "module example.com/app\n\ngo 1.25.1\n\nrequire example.com/a v1.0.0\n"
+        theirs = "module example.com/app\n\ngo 1.26.0\n\nrequire example.com/a v2.0.0\n"
+        merged = sync.merge_go_mod(ours, theirs, {})
+        self.assertIn("go 1.26.0", merged)
+        self.assertNotIn("go 1.25.1", merged)
+        self.assertIn("example.com/a v2.0.0", merged)
+
+    def test_go_mod_stops_when_replace_differs_during_go_upgrade(self) -> None:
+        ours = "module example.com/app\n\ngo 1.26.10\n\nreplace example.com/a => ./a\n\nrequire example.com/x v1.0.0\n"
+        theirs = "module example.com/app\n\ngo 1.26.12\n\nreplace example.com/a => ./b\n\nrequire example.com/x v1.0.0\n"
         with self.assertRaises(sync.Stop) as caught:
             sync.merge_go_mod(ours, theirs, {})
         self.assertEqual(caught.exception.code, 3)
