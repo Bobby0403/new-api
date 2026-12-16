@@ -126,6 +126,7 @@ const (
 	ReportHook               = pluginkit.ReportHook
 	RouteTypeDynamic         = pluginkit.RouteTypeDynamic
 	RouteTypeQuery           = pluginkit.RouteTypeQuery
+	RouteTypeRead            = pluginkit.RouteTypeRead
 	RouteTypeSubmit          = pluginkit.RouteTypeSubmit
 	TransformErrorCanceled   = pluginkit.TransformErrorCanceled
 	TransformErrorFailed     = pluginkit.TransformErrorFailed
@@ -159,6 +160,7 @@ var (
 	ParseFileReference          = pluginkit.ParseFileReference
 	PluginRouteBindings         = pluginkit.PluginRouteBindings
 	RedactCredentialLines       = pluginkit.RedactCredentialLines
+	RelayRouteKey               = pluginkit.RelayRouteKey
 	ResolveRouteAction          = pluginkit.ResolveRouteAction
 	SetParamOverrideFunc        = pluginkit.SetParamOverrideFunc
 	SplitProviderConverter      = pluginkit.SplitProviderConverter
