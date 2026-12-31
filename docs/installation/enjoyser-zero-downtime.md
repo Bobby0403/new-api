@@ -35,9 +35,9 @@
      ```nginx
      proxy_pass http://127.0.0.1:3000;
      ```
-     替换为：
+     替换为（容器内挂载路径为 `/www/sites/...`，对应宿主机 `/opt/1panel/www/sites/...`）：
      ```nginx
-     include /opt/1panel/www/sites/api.enjoyser.net/proxy/new-api-upstream.inc;
+     include /www/sites/api.enjoyser.net/proxy/new-api-upstream.inc;
      ```
    - 初始化 `new-api-upstream.inc` 先保持指向原 `3000` 并热重载（零影响）：
      ```bash
