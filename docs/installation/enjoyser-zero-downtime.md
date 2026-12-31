@@ -39,7 +39,7 @@
      ```nginx
      include /www/sites/api.enjoyser.net/proxy/new-api-upstream.inc;
      ```
-   - **同机 Worker 内网入口（统一走网关，不直连容器）**：在 `/opt/1panel/www/conf.d/new-api-internal.conf` 新增仅监听 `127.0.0.1:13000` 与 Docker 宿主机网桥 IP（如 `172.17.0.1:13000` / `172.18.0.1:13000`）的内网 server，复用同一份 `include /www/sites/api.enjoyser.net/proxy/new-api-upstream.inc;`，并把 `runtime-worker-oc` 的 `NEW_API_BASE_URL` 配成 `http://host.docker.internal:13000`。这样内网和公网共享同一套 3 次探活门禁与平滑切流，0 抖动、0 `ECONNREFUSED`。
+   - **同机 Worker 内网入口（统一走网关，不直连容器）**：将 [deploy/openresty-new-api-internal.conf](../../deploy/openresty-new-api-internal.conf) 上传至 `/opt/1panel/www/conf.d/new-api-internal.conf`（仅监听 `127.0.0.1:13000` 与 Docker 宿主机私网网桥 IP，复用同一份 `include /www/sites/api.enjoyser.net/proxy/new-api-upstream.inc;`），并把 `runtime-worker-oc` 的 `NEW_API_BASE_URL` 配成 `http://host.docker.internal:13000`。这样内网和公网共享同一套 3 次探活门禁与平滑切流，0 抖动、0 `ECONNREFUSED`。
    - 初始化 `new-api-upstream.inc` 先保持指向原 `3000` 并热重载（零影响）：
      ```bash
      ssh enjoyser-sg 'echo "proxy_pass http://127.0.0.1:3000;" > /opt/1panel/www/sites/api.enjoyser.net/proxy/new-api-upstream.inc && docker exec 1panel-openresty openresty -t && docker exec 1panel-openresty openresty -s reload'
