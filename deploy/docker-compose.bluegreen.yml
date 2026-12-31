@@ -1,0 +1,56 @@
+# 新加坡节点 (enjoyser-sg) New API 模型网关蓝绿双槽 Compose 配置
+# 放置路径：/opt/1panel/docker/compose/new-api/docker-compose.bluegreen.yml
+# 说明：
+#   - Dockerfile 已使用 exec 形态 ENTRYPOINT ["/new-api"]，main.go 已内置 SIGTERM 优雅排水
+#     （SHUTDOWN_TIMEOUT_SECONDS=120），Docker stop_grace_period 设为 135s，确保在途流式响应与生图自然结束。
+#   - 蓝槽监听 127.0.0.1:3001，绿槽监听 127.0.0.1:3002；
+#     新加坡 1panel-openresty 通过 include new-api-upstream.inc 指向当前活跃槽。
+
+x-newapi-common: &newapi-common
+  image: ghcr.io/bobby0403/new-api:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 135s
+  command: --log-dir /app/logs
+  env_file:
+    - /opt/deploy/new-api/app.env
+  volumes:
+    - /opt/deploy/new-api/data:/data
+    - /opt/deploy/new-api/logs:/app/logs
+  networks:
+    - 1panel-network
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/api/status | grep -o '\"success\":\\s*true' || exit 1"]
+    interval: 30s
+    timeout: 10s
+    retries: 3
+  logging:
+    driver: json-file
+    options:
+      max-size: "50m"
+      max-file: "3"
+
+services:
+  new-api-blue:
+    <<: *newapi-common
+    container_name: new-api-blue
+    environment:
+      - NODE_NAME=new-api-blue
+      - SHUTDOWN_TIMEOUT_SECONDS=120
+    ports:
+      - "127.0.0.1:3001:3000"
+
+  new-api-green:
+    <<: *newapi-common
+    container_name: new-api-green
+    environment:
+      - NODE_NAME=new-api-green
+      - SHUTDOWN_TIMEOUT_SECONDS=120
+    ports:
+      - "127.0.0.1:3002:3000"
+
+networks:
+  1panel-network:
+    external: true
