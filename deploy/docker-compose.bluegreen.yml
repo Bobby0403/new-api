@@ -18,9 +18,7 @@ x-newapi-common: &newapi-common
     - /opt/deploy/new-api/data:/data
     - /opt/deploy/new-api/logs:/app/logs
   networks:
-    1panel-network:
-      aliases:
-        - new-api
+    - 1panel-network
   extra_hosts:
     - "host.docker.internal:host-gateway"
   healthcheck:
